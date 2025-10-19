@@ -149,11 +149,41 @@ echo ""
 echo "Downloading Mooneye Test ROMs..."
 echo "-----------------------------------"
 
-# Note: Mooneye ROMs require building from source or finding pre-built versions
-# For now, we'll note where to get them
-echo -e "${YELLOW}ℹ  Mooneye GB tests require building from source${NC}"
-echo "   Repository: https://github.com/Gekkio/mooneye-test-suite"
-echo "   Pre-built ROMs can be found in releases or built locally"
+# Mooneye pre-built ROMs are available at https://gekkio.fi/files/mooneye-test-suite/
+# These are the acceptance tests that should pass on DMG hardware
+
+# Download the latest release archive (as of 2024-09-26)
+MOONEYE_URL="https://gekkio.fi/files/mooneye-test-suite/mts-20240926-1737-443f6e1/mts-20240926-1737-443f6e1.tar.xz"
+MOONEYE_ARCHIVE="$TEST_ROMS_DIR/mooneye_latest.tar.xz"
+
+if [ -f "$MOONEYE_ARCHIVE" ]; then
+    echo -e "${YELLOW}⏭  Skipping${NC} Mooneye archive (already exists)"
+else
+    echo -e "${GREEN}⬇  Downloading${NC} Mooneye Test Suite archive..."
+    if curl -L -f -o "$MOONEYE_ARCHIVE" "$MOONEYE_URL" 2>/dev/null; then
+        echo -e "${GREEN}✓  Downloaded${NC} Mooneye Test Suite"
+    else
+        echo -e "${RED}✗  Failed${NC} to download Mooneye Test Suite"
+        echo -e "${YELLOW}ℹ  You can manually download from: https://gekkio.fi/files/mooneye-test-suite/${NC}"
+    fi
+fi
+
+# Extract if archive exists
+if [ -f "$MOONEYE_ARCHIVE" ]; then
+    echo -e "${GREEN}📦 Extracting${NC} Mooneye Test Suite..."
+    tar -xf "$MOONEYE_ARCHIVE" -C "$TEST_ROMS_DIR/mooneye" --strip-components=1 2>/dev/null || {
+        echo -e "${YELLOW}ℹ  Extraction may require xz utils. Install with: brew install xz${NC}"
+    }
+
+    # Count extracted files
+    ROM_COUNT=$(find "$TEST_ROMS_DIR/mooneye" -name "*.gb" 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$ROM_COUNT" -gt 0 ]; then
+        echo -e "${GREEN}✓  Extracted${NC} $ROM_COUNT Mooneye test ROMs"
+        rm "$MOONEYE_ARCHIVE"
+    else
+        echo -e "${YELLOW}ℹ  No ROMs extracted. Archive may need manual extraction.${NC}"
+    fi
+fi
 
 echo ""
 echo "-----------------------------------"
