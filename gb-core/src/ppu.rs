@@ -295,7 +295,13 @@ impl Ppu {
             }
         }
 
-        // TODO: Render window
+        // Render window (replaces background where visible)
+        let window_rendered = self.render_window_line(y, &mut bg_colors);
+
+        // Increment window line counter if window was rendered on this scanline
+        if window_rendered {
+            self.window_line_counter = self.window_line_counter.wrapping_add(1);
+        }
 
         // Render sprites
         if self.is_sprites_enabled() {
@@ -440,6 +446,76 @@ impl Ppu {
             self.frame_buffer[pixel_offset + 1] = rgb[1];
             self.frame_buffer[pixel_offset + 2] = rgb[2];
         }
+    }
+
+    /// Render window for a single scanline
+    /// Returns true if the window was rendered on this scanline
+    fn render_window_line(&mut self, y: usize, bg_colors: &mut [u8; SCREEN_WIDTH]) -> bool {
+        // Check if window is enabled
+        if !self.is_window_enabled() {
+            return false;
+        }
+
+        // Check if window is visible on this scanline
+        if self.ly < self.wy {
+            return false; // Haven't reached window's start line yet
+        }
+
+        // WX=0-6 means window starts off-screen (WX-7 would be negative)
+        // WX=167+ means window is completely off-screen to the right
+        if self.wx >= 167 {
+            return false;
+        }
+
+        let (_tile_data_base, signed) = self.tile_data_base();
+        let tile_map_base = self.window_tile_map_base();
+
+        // Window uses its internal line counter (not affected by scroll)
+        let window_row = self.window_line_counter;
+        let tile_row = window_row / 8;  // Which row of tiles (0-31)
+        let tile_pixel_row = window_row % 8;  // Which pixel row within the tile (0-7)
+
+        // Window X position on screen (WX=7 means window starts at x=0)
+        let window_x_start = if self.wx >= 7 {
+            (self.wx - 7) as usize
+        } else {
+            0
+        };
+
+        // Render window pixels from window_x_start to screen edge
+        for screen_x in window_x_start..SCREEN_WIDTH {
+            // Position within the window (0-based from window's left edge)
+            let window_x = screen_x - window_x_start;
+
+            let tile_col = (window_x / 8) as u8;  // Which column of tiles
+            let tile_pixel_col = (window_x % 8) as u8;  // Which pixel within the tile
+
+            // Get tile index from window tile map
+            let tile_map_addr = tile_map_base + (tile_row as u16 * 32) + tile_col as u16;
+            let tile_map_index = (tile_map_addr - 0x9800).min(0x7FF) as usize;
+
+            // Read tile index from VRAM
+            let vram_tile_map_index = 0x1800 + tile_map_index;
+            let tile_index = self.vram[vram_tile_map_index];
+
+            // Get the pixel color from the tile
+            let tile_row_pixels = self.get_tile_row(tile_index, tile_pixel_row, signed);
+            let color_index = tile_row_pixels[tile_pixel_col as usize];
+
+            // Update BG color for sprite priority (window pixels count as BG)
+            bg_colors[screen_x] = color_index;
+
+            // Apply background palette (window uses same palette as background)
+            let rgb = self.apply_palette(color_index, self.bgp);
+
+            // Write to frame buffer
+            let pixel_offset = (y * SCREEN_WIDTH + screen_x) * 3;
+            self.frame_buffer[pixel_offset] = rgb[0];
+            self.frame_buffer[pixel_offset + 1] = rgb[1];
+            self.frame_buffer[pixel_offset + 2] = rgb[2];
+        }
+
+        true // Window was rendered
     }
 
     /// Update PPU for a given number of cycles
