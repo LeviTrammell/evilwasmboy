@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EvilWasmBoy - GameBoy Emulator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>EvilWasmBoy</h1>
+            <p class="subtitle">GameBoy Emulator in WebAssembly</p>
+        </header>
+
+        <main>
+            <div class="emulator-section">
+                <div class="screen-container">
+                    <canvas id="screen" width="160" height="144"></canvas>
+                </div>
+
+                <div class="controls">
+                    <div class="control-group">
+                        <label for="rom-input" class="btn btn-primary">
+                            Load ROM
+                            <input type="file" id="rom-input" accept=".gb,.gbc" style="display: none;">
+                        </label>
+                        <button id="reset-btn" class="btn btn-secondary" disabled>Reset</button>
+                    </div>
+
+                    <div class="status-section">
+                        <div id="status" class="status">No ROM loaded</div>
+                        <div id="fps" class="fps">FPS: 0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-section">
+                <h2>Controls</h2>
+                <div class="controls-info">
+                    <div class="control-group-info">
+                        <h3>D-Pad</h3>
+                        <ul>
+                            <li><kbd>↑</kbd> Up</li>
+                            <li><kbd>↓</kbd> Down</li>
+                            <li><kbd>←</kbd> Left</li>
+                            <li><kbd>→</kbd> Right</li>
+                        </ul>
+                    </div>
+                    <div class="control-group-info">
+                        <h3>Buttons</h3>
+                        <ul>
+                            <li><kbd>Z</kbd> A Button</li>
+                            <li><kbd>X</kbd> B Button</li>
+                            <li><kbd>Enter</kbd> Start</li>
+                            <li><kbd>Shift</kbd> Select</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="about">
+                    <h3>About</h3>
+                    <p>
+                        EvilWasmBoy is a GameBoy emulator written in Rust and compiled to WebAssembly.
+                        Load a ROM file to start playing!
+                    </p>
+                    <p class="note">
+                        Note: Only use ROM files that you legally own.
+                    </p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="emulator.js"></script>
+</body>
+</html>

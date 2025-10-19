@@ -1,0 +1,56 @@
+[package]
+name = "gb-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O", "--enable-bulk-memory"]
+
+[lib]
+name = "gb_core"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Enable image export for screenshots/AI vision
+image-export = ["dep:image", "dep:png"]
+# Enable panic hook for better WASM error messages
+console_error_panic_hook = ["dep:console_error_panic_hook"]
+
+[dependencies]
+log = { workspace = true }
+
+# Optional: Image export
+image = { workspace = true, optional = true }
+png = { workspace = true, optional = true }
+
+# WASM-specific dependencies
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true, features = [
+    "console",
+    "Window",
+    "Performance",
+    "Document",
+    "HtmlCanvasElement",
+    "CanvasRenderingContext2d",
+    "ImageData",
+    "FileReader",
+    "Blob",
+    "Event",
+    "KeyboardEvent",
+] }
+console_error_panic_hook = { workspace = true, optional = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+gb-test-harness = { path = "../gb-test-harness" }
+
+[[bench]]
+name = "cpu_bench"
+harness = false
+path = "benches/cpu_bench.rs"

@@ -1,0 +1,28 @@
+# Cargo configuration for EvilWasmBoy
+
+[build]
+# Default target for local development
+# target = "x86_64-apple-darwin"
+
+[target.wasm32-unknown-unknown]
+# WASM-specific runner (requires wasm-pack or similar)
+# runner = 'wasm-bindgen-test-runner'
+
+[alias]
+# Convenience aliases
+wasm = "build --target wasm32-unknown-unknown --release --package gb-core"
+wasm-dev = "build --target wasm32-unknown-unknown --package gb-core"
+
+# Test aliases
+test-basic = "test --package gb-core --test test_basic"
+test-cpu = "test --package gb-core --test test_blargg -- --ignored"
+
+# Build and test in one command
+dev = ["fmt", "clippy", "test"]
+
+[profile.wasm-release]
+inherits = "release"
+
+# Additional flags for WASM optimization
+[target.wasm32-unknown-unknown.dependencies]
+# Add wasm-specific optimizations here if needed

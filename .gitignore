@@ -1,0 +1,43 @@
+# Rust
+/target
+**/*.rs.bk
+*.pdb
+Cargo.lock
+
+# WASM
+/pkg
+/wasm-pack.log
+/dist
+*.wasm
+
+# Test ROMs (downloaded, not committed)
+/test_roms/
+*.gb
+*.gbc
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+*.log
+
+# Build artifacts
+/build/
+/out/
+
+# Coverage
+/coverage/
+*.profraw
+*.profdata
+
+# Benchmark results
+/criterion/
+
+# Temporary files
+/tmp/
+*.tmp
