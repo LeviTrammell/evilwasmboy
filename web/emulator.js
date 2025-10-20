@@ -19,11 +19,24 @@ class EmulatorApp {
         this.fps = 0;
         this.fpsUpdateTime = 0;
 
+        // Battery RAM tracking
+        this.romName = null;
+        this.hasBattery = false;
+        this.autoSaveEnabled = true;
+        this.autoSaveInterval = 60; // Save every 60 frames (~1 second)
+        this.autoSaveCounter = 0;
+
         // DOM elements
         this.statusEl = document.getElementById('status');
         this.fpsEl = document.getElementById('fps');
         this.romInput = document.getElementById('rom-input');
         this.resetBtn = document.getElementById('reset-btn');
+        this.batteryStatusEl = document.getElementById('battery-status');
+        this.saveBtn = document.getElementById('save-btn');
+        this.loadBtn = document.getElementById('load-btn');
+        this.clearBtn = document.getElementById('clear-btn');
+        this.exportBtn = document.getElementById('export-btn');
+        this.autoSaveCheckbox = document.getElementById('auto-save');
 
         this.init();
     }
@@ -49,6 +62,25 @@ class EmulatorApp {
             this.romInput.addEventListener('change', (e) => this.handleRomLoad(e));
             this.resetBtn.addEventListener('click', () => this.reset());
 
+            // Battery RAM event listeners
+            if (this.saveBtn) {
+                this.saveBtn.addEventListener('click', () => this.saveBatteryRam());
+            }
+            if (this.loadBtn) {
+                this.loadBtn.addEventListener('click', () => this.loadBatteryRam());
+            }
+            if (this.clearBtn) {
+                this.clearBtn.addEventListener('click', () => this.clearBatteryRam());
+            }
+            if (this.exportBtn) {
+                this.exportBtn.addEventListener('click', () => this.exportSaveFile());
+            }
+            if (this.autoSaveCheckbox) {
+                this.autoSaveCheckbox.addEventListener('change', (e) => {
+                    this.autoSaveEnabled = e.target.checked;
+                });
+            }
+
             this.updateStatus('Ready - Load a ROM to start');
 
         } catch (error) {
@@ -68,6 +100,9 @@ class EmulatorApp {
             this.updateStatus(`Loading ${file.name}...`);
             this.renderer.showLoading();
 
+            // Store ROM name (without extension)
+            this.romName = file.name.replace(/\.(gb|gbc)$/i, '');
+
             // Read ROM file
             const arrayBuffer = await file.arrayBuffer();
             const romData = new Uint8Array(arrayBuffer);
@@ -79,6 +114,24 @@ class EmulatorApp {
 
             // Load ROM
             this.gameboy.load_rom(romData);
+
+            // Check for battery RAM and auto-load save data
+            this.hasBattery = this.gameboy.has_battery();
+            if (this.hasBattery) {
+                this.enableBatteryControls();
+                this.updateBatteryStatus('Cartridge has battery-backed RAM');
+
+                // Automatically load save data if it exists
+                const loaded = this.loadBatteryRam(true);
+                if (loaded) {
+                    this.updateBatteryStatus('Save data loaded from LocalStorage');
+                } else {
+                    this.updateBatteryStatus('No save data found - starting fresh');
+                }
+            } else {
+                this.disableBatteryControls();
+                this.updateBatteryStatus('No battery RAM');
+            }
 
             // Initialize input handler
             if (!this.inputHandler) {
@@ -165,6 +218,15 @@ class EmulatorApp {
             const frameBuffer = this.gameboy.get_frame_buffer();
             this.renderer.render(frameBuffer);
 
+            // Auto-save battery RAM if enabled
+            if (this.hasBattery && this.autoSaveEnabled) {
+                this.autoSaveCounter++;
+                if (this.autoSaveCounter >= this.autoSaveInterval) {
+                    this.autoSaveCounter = 0;
+                    this.saveBatteryRam(true); // Silent auto-save
+                }
+            }
+
             // Update FPS counter
             this.frameCount++;
             if (currentTime - this.fpsUpdateTime >= 1000) {
@@ -214,6 +276,150 @@ class EmulatorApp {
             this.statusEl.textContent = message;
         }
         console.log(`[Emulator] ${message}`);
+    }
+
+    /**
+     * Update battery status message
+     */
+    updateBatteryStatus(message) {
+        if (this.batteryStatusEl) {
+            this.batteryStatusEl.textContent = message;
+        }
+        console.log(`[Battery] ${message}`);
+    }
+
+    /**
+     * Enable battery RAM controls
+     */
+    enableBatteryControls() {
+        if (this.saveBtn) this.saveBtn.disabled = false;
+        if (this.loadBtn) this.loadBtn.disabled = false;
+        if (this.clearBtn) this.clearBtn.disabled = false;
+        if (this.exportBtn) this.exportBtn.disabled = false;
+    }
+
+    /**
+     * Disable battery RAM controls
+     */
+    disableBatteryControls() {
+        if (this.saveBtn) this.saveBtn.disabled = true;
+        if (this.loadBtn) this.loadBtn.disabled = true;
+        if (this.clearBtn) this.clearBtn.disabled = true;
+        if (this.exportBtn) this.exportBtn.disabled = true;
+    }
+
+    /**
+     * Get LocalStorage key for current ROM
+     */
+    getSaveKey() {
+        return `gb_save_${this.romName}`;
+    }
+
+    /**
+     * Save battery RAM to LocalStorage
+     * @param {boolean} silent - If true, don't show status messages
+     */
+    saveBatteryRam(silent = false) {
+        if (!this.gameboy || !this.hasBattery) return false;
+
+        try {
+            const ramData = this.gameboy.save_battery_ram();
+            if (ramData) {
+                // Convert to base64 for storage
+                const base64 = btoa(String.fromCharCode(...ramData));
+                const saveKey = this.getSaveKey();
+                localStorage.setItem(saveKey, base64);
+
+                if (!silent) {
+                    this.updateBatteryStatus(`Saved ${ramData.length} bytes to LocalStorage`);
+                }
+                return true;
+            }
+        } catch (error) {
+            console.error('Failed to save battery RAM:', error);
+            if (!silent) {
+                this.updateBatteryStatus(`Error saving: ${error.message}`);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Load battery RAM from LocalStorage
+     * @param {boolean} silent - If true, don't show status messages
+     */
+    loadBatteryRam(silent = false) {
+        if (!this.gameboy || !this.hasBattery) return false;
+
+        try {
+            const saveKey = this.getSaveKey();
+            const saveData = localStorage.getItem(saveKey);
+
+            if (saveData) {
+                // Convert from base64
+                const bytes = Uint8Array.from(atob(saveData), c => c.charCodeAt(0));
+
+                if (this.gameboy.load_battery_ram(bytes)) {
+                    if (!silent) {
+                        this.updateBatteryStatus(`Loaded ${bytes.length} bytes from LocalStorage`);
+                    }
+                    return true;
+                } else {
+                    if (!silent) {
+                        this.updateBatteryStatus('Failed to load save data');
+                    }
+                }
+            }
+        } catch (error) {
+            console.error('Failed to load battery RAM:', error);
+            if (!silent) {
+                this.updateBatteryStatus(`Error loading: ${error.message}`);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Clear battery RAM from LocalStorage
+     */
+    clearBatteryRam() {
+        if (!confirm('Clear save data from LocalStorage? This cannot be undone.')) {
+            return;
+        }
+
+        try {
+            const saveKey = this.getSaveKey();
+            localStorage.removeItem(saveKey);
+            this.updateBatteryStatus('Save data cleared from LocalStorage');
+        } catch (error) {
+            console.error('Failed to clear battery RAM:', error);
+            this.updateBatteryStatus(`Error clearing: ${error.message}`);
+        }
+    }
+
+    /**
+     * Export save file as .sav
+     */
+    exportSaveFile() {
+        if (!this.gameboy || !this.hasBattery) return;
+
+        try {
+            const ramData = this.gameboy.save_battery_ram();
+            if (ramData) {
+                const blob = new Blob([ramData], { type: 'application/octet-stream' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${this.romName}.sav`;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                this.updateBatteryStatus(`Exported save file: ${this.romName}.sav`);
+            }
+        } catch (error) {
+            console.error('Failed to export save file:', error);
+            this.updateBatteryStatus(`Error exporting: ${error.message}`);
+        }
     }
 }
 

@@ -175,6 +175,26 @@ impl GameBoy {
 
         Ok(png_data.into_inner())
     }
+
+    /// Check if the current cartridge has battery-backed RAM
+    /// Returns true for cartridges like MBC1+RAM+Battery, MBC3+RAM+Battery, etc.
+    pub fn has_battery(&self) -> bool {
+        self.cpu.mmu.has_battery()
+    }
+
+    /// Get the battery-backed RAM data for saving
+    /// Returns None if no cartridge is loaded or if cartridge has no battery
+    /// Returns an empty Vec if cartridge has battery but no RAM
+    pub fn save_battery_ram(&self) -> Option<Vec<u8>> {
+        self.cpu.mmu.save_battery_ram()
+    }
+
+    /// Load battery-backed RAM data from a save file
+    /// This should be called after load_rom() to restore save data
+    /// Returns true if data was successfully loaded
+    pub fn load_battery_ram(&mut self, data: &[u8]) -> bool {
+        self.cpu.mmu.load_battery_ram(data)
+    }
 }
 
 impl Default for GameBoy {

@@ -9,7 +9,7 @@ A headless GameBoy/GameBoy Color emulator written in Rust, designed for AI agent
 **Headless & Agent-Friendly**: No GUI, no audio output. Just a programmatic API that provides:
 - Frame buffer access (160×144 RGB pixels)
 - Button input control
-- Save state management
+- Battery-backed RAM persistence (save games)
 - Screenshot export for vision models
 
 ## Project Structure
@@ -47,6 +47,57 @@ cargo test --test blargg_cpu_instrs
 ```bash
 cargo build --target wasm32-unknown-unknown --release --package gb-core
 ```
+
+## Features
+
+### Battery-Backed RAM Persistence
+
+Save game data is preserved across sessions using battery-backed RAM emulation. Supports:
+- **MBC1 + RAM + Battery** - Early cartridges
+- **MBC3 + RAM + Battery** - Mid-era cartridges with optional RTC
+- **MBC5 + RAM + Battery** - Later cartridges
+
+**Usage:**
+
+```rust
+// Native Rust
+let mut gb = GameBoy::new();
+gb.load_rom(&rom_bytes)?;
+
+if gb.has_battery() {
+    // Save to file
+    if let Some(ram_data) = gb.save_battery_ram() {
+        std::fs::write("game.sav", ram_data)?;
+    }
+
+    // Load from file
+    let save_data = std::fs::read("game.sav")?;
+    gb.load_battery_ram(&save_data);
+}
+```
+
+```javascript
+// WASM / Browser
+const gb = new WasmGameBoy();
+await gb.load_rom(romBytes);
+
+if (gb.has_battery()) {
+    // Save to LocalStorage
+    const ramData = gb.save_battery_ram();
+    localStorage.setItem('save', btoa(String.fromCharCode(...ramData)));
+
+    // Load from LocalStorage
+    const saved = localStorage.getItem('save');
+    const bytes = Uint8Array.from(atob(saved), c => c.charCodeAt(0));
+    gb.load_battery_ram(bytes);
+}
+```
+
+See [`docs/BATTERY_RAM.md`](docs/BATTERY_RAM.md) for detailed documentation.
+
+**Examples:**
+- [`examples/battery_ram_demo.rs`](gb-core/examples/battery_ram_demo.rs) - Native file I/O example
+- [`examples/battery_ram_example.html`](examples/battery_ram_example.html) - Browser LocalStorage example
 
 ## Development Workflow
 

@@ -32,6 +32,24 @@
                         <div id="status" class="status">No ROM loaded</div>
                         <div id="fps" class="fps">FPS: 0</div>
                     </div>
+
+                    <!-- Battery RAM Controls -->
+                    <div class="battery-section">
+                        <h3>Save Data</h3>
+                        <div class="battery-controls">
+                            <button id="save-btn" class="btn btn-save" disabled>💾 Save</button>
+                            <button id="load-btn" class="btn btn-save" disabled>📂 Load</button>
+                            <button id="export-btn" class="btn btn-save" disabled>📥 Export .sav</button>
+                            <button id="clear-btn" class="btn btn-danger" disabled>🗑️ Clear</button>
+                        </div>
+                        <div class="auto-save-option">
+                            <label>
+                                <input type="checkbox" id="auto-save" checked>
+                                Auto-save (every second)
+                            </label>
+                        </div>
+                        <div id="battery-status" class="battery-status">No ROM loaded</div>
+                    </div>
                 </div>
             </div>
 
@@ -63,6 +81,11 @@
                     <p>
                         EvilWasmBoy is a GameBoy emulator written in Rust and compiled to WebAssembly.
                         Load a ROM file to start playing!
+                    </p>
+                    <p>
+                        <strong>Battery RAM Support:</strong> Games with battery-backed saves
+                        will automatically save to your browser's LocalStorage. Your progress is preserved
+                        between sessions!
                     </p>
                     <p class="note">
                         Note: Only use ROM files that you legally own.

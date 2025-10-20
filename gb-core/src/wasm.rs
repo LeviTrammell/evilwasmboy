@@ -133,6 +133,26 @@ impl WasmGameBoy {
         result.push_str(&format!("OBP0: {:#04X}, OBP1: {:#04X}\n", obp0, obp1));
         result
     }
+
+    /// Check if the current cartridge has battery-backed RAM
+    /// Returns true for cartridges like MBC1+RAM+Battery, MBC3+RAM+Battery, etc.
+    pub fn has_battery(&self) -> bool {
+        self.gb.has_battery()
+    }
+
+    /// Get battery-backed RAM data for saving to LocalStorage
+    /// Returns null/undefined if no battery RAM is present
+    /// JavaScript should call this periodically or on important events (V-Blank, etc.)
+    pub fn save_battery_ram(&self) -> Option<Vec<u8>> {
+        self.gb.save_battery_ram()
+    }
+
+    /// Load battery-backed RAM data from LocalStorage
+    /// Call this after load_rom() to restore save data
+    /// Returns true if data was successfully loaded
+    pub fn load_battery_ram(&mut self, data: &[u8]) -> bool {
+        self.gb.load_battery_ram(data)
+    }
 }
 
 /// Convert u8 to Button enum

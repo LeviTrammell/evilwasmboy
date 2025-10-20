@@ -320,6 +320,37 @@ impl Mmu {
             self.ppu.oam[i as usize] = byte;
         }
     }
+
+    /// Check if the current cartridge has battery-backed RAM
+    pub fn has_battery(&self) -> bool {
+        self.cartridge
+            .as_ref()
+            .map(|cart| cart.cart_type().has_battery())
+            .unwrap_or(false)
+    }
+
+    /// Save battery-backed RAM data
+    /// Returns None if no cartridge is loaded or cartridge has no battery
+    pub fn save_battery_ram(&self) -> Option<Vec<u8>> {
+        if let Some(ref cartridge) = self.cartridge {
+            if cartridge.cart_type().has_battery() {
+                return Some(cartridge.ram_data().to_vec());
+            }
+        }
+        None
+    }
+
+    /// Load battery-backed RAM data from save file
+    /// Returns true if data was successfully loaded
+    pub fn load_battery_ram(&mut self, data: &[u8]) -> bool {
+        if let Some(ref mut cartridge) = self.cartridge {
+            if cartridge.cart_type().has_battery() {
+                cartridge.load_ram_data(data);
+                return true;
+            }
+        }
+        false
+    }
 }
 
 impl Default for Mmu {

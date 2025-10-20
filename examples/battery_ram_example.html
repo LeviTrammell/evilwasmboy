@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>GameBoy Battery RAM Example</title>
+    <style>
+        body {
+            font-family: monospace;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+        }
+
+        h1 {
+            color: #4ec9b0;
+        }
+
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            background-color: #0e639c;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: monospace;
+        }
+
+        button:hover {
+            background-color: #1177bb;
+        }
+
+        button:disabled {
+            background-color: #666;
+            cursor: not-allowed;
+        }
+
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            background-color: #252526;
+            border-radius: 4px;
+        }
+
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            background-color: #1e1e1e;
+            border-left: 3px solid #4ec9b0;
+        }
+
+        .warning {
+            border-left-color: #ce9178;
+        }
+
+        .error {
+            border-left-color: #f48771;
+        }
+
+        canvas {
+            border: 2px solid #4ec9b0;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        code {
+            background-color: #1e1e1e;
+            padding: 2px 6px;
+            border-radius: 3px;
+            color: #ce9178;
+        }
+
+        pre {
+            background-color: #1e1e1e;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>GameBoy Battery RAM Persistence Example</h1>
+
+    <div class="section">
+        <h2>What is Battery RAM?</h2>
+        <p>
+            GameBoy cartridges with battery-backed RAM (like Pokemon, Zelda, etc.) can save game progress.
+            This example demonstrates how to persist save data using browser LocalStorage.
+        </p>
+        <p>
+            <strong>Supported cartridge types:</strong>
+            <code>MBC1+RAM+Battery</code>,
+            <code>MBC3+RAM+Battery</code>,
+            <code>MBC5+RAM+Battery</code>
+        </p>
+    </div>
+
+    <div class="section">
+        <h2>Load ROM</h2>
+        <input type="file" id="romInput" accept=".gb,.gbc">
+        <div id="romStatus" class="status" style="display:none;"></div>
+    </div>
+
+    <div class="section">
+        <h2>Emulator</h2>
+        <canvas id="screen" width="160" height="144" style="width: 320px; height: 288px;"></canvas>
+        <br>
+        <button id="stepBtn" disabled>Step Frame</button>
+        <button id="runBtn" disabled>Run</button>
+        <button id="stopBtn" disabled>Stop</button>
+        <button id="resetBtn" disabled>Reset</button>
+    </div>
+
+    <div class="section">
+        <h2>Battery RAM Management</h2>
+        <button id="saveBtn" disabled>Save to LocalStorage</button>
+        <button id="loadBtn" disabled>Load from LocalStorage</button>
+        <button id="clearBtn" disabled>Clear Save Data</button>
+        <button id="exportBtn" disabled>Export Save (.sav)</button>
+        <button id="importBtn" disabled>Import Save (.sav)</button>
+        <input type="file" id="savImport" accept=".sav" style="display:none;">
+        <div id="batteryStatus" class="status" style="display:none;"></div>
+    </div>
+
+    <div class="section">
+        <h2>Auto-Save Settings</h2>
+        <label>
+            <input type="checkbox" id="autoSave" checked>
+            Enable auto-save (saves every 60 frames / 1 second)
+        </label>
+        <div id="autoSaveStatus" class="status" style="display:none;"></div>
+    </div>
+
+    <div class="section">
+        <h2>Usage Example (JavaScript)</h2>
+        <pre><code>// Initialize emulator
+const gb = new WasmGameBoy();
+
+// Load ROM
+await gb.load_rom(romBytes);
+
+// Check if cartridge has battery RAM
+if (gb.has_battery()) {
+    // Try to load save data from LocalStorage
+    const saveKey = `gb_save_${romHash}`;
+    const saveData = localStorage.getItem(saveKey);
+
+    if (saveData) {
+        // Convert base64 string to byte array
+        const bytes = Uint8Array.from(atob(saveData), c => c.charCodeAt(0));
+        gb.load_battery_ram(bytes);
+        console.log("Loaded save data");
+    }
+}
+
+// Run game...
+gb.step_frame();
+
+// Save battery RAM periodically (e.g., every second)
+setInterval(() => {
+    if (gb.has_battery()) {
+        const ramData = gb.save_battery_ram();
+        if (ramData) {
+            // Convert to base64 for storage
+            const base64 = btoa(String.fromCharCode(...ramData));
+            localStorage.setItem(saveKey, base64);
+        }
+    }
+}, 1000);</code></pre>
+    </div>
+
+    <script type="module">
+        // This is a demo - actual WASM module would be loaded here
+        // import init, { WasmGameBoy } from './pkg/gb_core.js';
+
+        let emulator = null;
+        let romName = null;
+        let running = false;
+        let animationId = null;
+        let frameCount = 0;
+
+        // DOM elements
+        const romInput = document.getElementById('romInput');
+        const romStatus = document.getElementById('romStatus');
+        const batteryStatus = document.getElementById('batteryStatus');
+        const autoSaveStatus = document.getElementById('autoSaveStatus');
+        const canvas = document.getElementById('screen');
+        const ctx = canvas.getContext('2d');
+
+        const stepBtn = document.getElementById('stepBtn');
+        const runBtn = document.getElementById('runBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const saveBtn = document.getElementById('saveBtn');
+        const loadBtn = document.getElementById('loadBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const exportBtn = document.getElementById('exportBtn');
+        const importBtn = document.getElementById('importBtn');
+        const savImport = document.getElementById('savImport');
+        const autoSaveCheckbox = document.getElementById('autoSave');
+
+        // Helper: Get save key for ROM
+        function getSaveKey(romName) {
+            // In production, use ROM hash instead of name
+            return `gb_save_${romName}`;
+        }
+
+        // Helper: Show status message
+        function showStatus(element, message, type = 'info') {
+            element.style.display = 'block';
+            element.className = 'status';
+            if (type === 'warning') element.classList.add('warning');
+            if (type === 'error') element.classList.add('error');
+            element.textContent = message;
+        }
+
+        // Load ROM file
+        romInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            romName = file.name.replace(/\.(gb|gbc)$/i, '');
+            const reader = new FileReader();
+
+            reader.onload = async (event) => {
+                const romBytes = new Uint8Array(event.target.result);
+
+                // In real implementation:
+                // emulator = new WasmGameBoy();
+                // await emulator.load_rom(romBytes);
+
+                // For demo purposes, simulate
+                emulator = {
+                    hasBattery: true,
+                    ramData: new Uint8Array(8192).fill(0), // 8KB RAM
+                };
+
+                showStatus(romStatus,
+                    `Loaded: ${romName} (${romBytes.length} bytes)`,
+                    'info'
+                );
+
+                // Enable buttons
+                stepBtn.disabled = false;
+                runBtn.disabled = false;
+                resetBtn.disabled = false;
+
+                // Check for battery RAM
+                if (emulator.hasBattery) {
+                    saveBtn.disabled = false;
+                    loadBtn.disabled = false;
+                    clearBtn.disabled = false;
+                    exportBtn.disabled = false;
+                    importBtn.disabled = false;
+
+                    showStatus(batteryStatus,
+                        'Cartridge has battery-backed RAM. Auto-loading save data...',
+                        'info'
+                    );
+
+                    // Try to load save data
+                    loadSaveData();
+                } else {
+                    showStatus(batteryStatus,
+                        'Cartridge does not have battery-backed RAM',
+                        'warning'
+                    );
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        });
+
+        // Save battery RAM to LocalStorage
+        function saveBatteryRam() {
+            if (!emulator || !emulator.hasBattery) return;
+
+            // In real implementation:
+            // const ramData = emulator.save_battery_ram();
+            const ramData = emulator.ramData;
+
+            if (ramData) {
+                const base64 = btoa(String.fromCharCode(...ramData));
+                const saveKey = getSaveKey(romName);
+                localStorage.setItem(saveKey, base64);
+
+                const timestamp = new Date().toLocaleString();
+                showStatus(batteryStatus,
+                    `Saved ${ramData.length} bytes to LocalStorage at ${timestamp}`,
+                    'info'
+                );
+                return true;
+            }
+            return false;
+        }
+
+        // Load battery RAM from LocalStorage
+        function loadSaveData() {
+            if (!emulator || !emulator.hasBattery) return;
+
+            const saveKey = getSaveKey(romName);
+            const saveData = localStorage.getItem(saveKey);
+
+            if (saveData) {
+                try {
+                    const bytes = Uint8Array.from(atob(saveData), c => c.charCodeAt(0));
+
+                    // In real implementation:
+                    // emulator.load_battery_ram(bytes);
+                    emulator.ramData = bytes;
+
+                    showStatus(batteryStatus,
+                        `Loaded ${bytes.length} bytes from LocalStorage`,
+                        'info'
+                    );
+                    return true;
+                } catch (e) {
+                    showStatus(batteryStatus,
+                        `Error loading save data: ${e.message}`,
+                        'error'
+                    );
+                }
+            } else {
+                showStatus(batteryStatus,
+                    'No save data found in LocalStorage',
+                    'warning'
+                );
+            }
+            return false;
+        }
+
+        // Clear save data
+        function clearSaveData() {
+            const saveKey = getSaveKey(romName);
+            localStorage.removeItem(saveKey);
+            showStatus(batteryStatus,
+                'Save data cleared from LocalStorage',
+                'info'
+            );
+        }
+
+        // Export save file
+        function exportSave() {
+            if (!emulator || !emulator.hasBattery) return;
+
+            const ramData = emulator.ramData;
+            if (ramData) {
+                const blob = new Blob([ramData], { type: 'application/octet-stream' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${romName}.sav`;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                showStatus(batteryStatus,
+                    `Exported save file: ${romName}.sav`,
+                    'info'
+                );
+            }
+        }
+
+        // Import save file
+        savImport.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const bytes = new Uint8Array(event.target.result);
+
+                // In real implementation:
+                // emulator.load_battery_ram(bytes);
+                emulator.ramData = bytes;
+
+                showStatus(batteryStatus,
+                    `Imported ${bytes.length} bytes from ${file.name}`,
+                    'info'
+                );
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // Auto-save logic
+        let autoSaveCounter = 0;
+        function autoSave() {
+            if (!autoSaveCheckbox.checked || !emulator || !emulator.hasBattery) return;
+
+            autoSaveCounter++;
+            if (autoSaveCounter >= 60) { // Every 60 frames (~1 second)
+                autoSaveCounter = 0;
+                if (saveBatteryRam()) {
+                    showStatus(autoSaveStatus,
+                        `Auto-saved at frame ${frameCount}`,
+                        'info'
+                    );
+                }
+            }
+        }
+
+        // Emulator controls
+        stepBtn.addEventListener('click', () => {
+            // emulator.step_frame();
+            frameCount++;
+            autoSave();
+        });
+
+        runBtn.addEventListener('click', () => {
+            running = true;
+            runBtn.disabled = true;
+            stopBtn.disabled = false;
+
+            function gameLoop() {
+                if (!running) return;
+
+                // emulator.step_frame();
+                frameCount++;
+                autoSave();
+
+                animationId = requestAnimationFrame(gameLoop);
+            }
+            gameLoop();
+        });
+
+        stopBtn.addEventListener('click', () => {
+            running = false;
+            if (animationId) cancelAnimationFrame(animationId);
+            runBtn.disabled = false;
+            stopBtn.disabled = true;
+
+            // Save on stop
+            if (autoSaveCheckbox.checked) {
+                saveBatteryRam();
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            // emulator.reset();
+            frameCount = 0;
+            autoSaveCounter = 0;
+        });
+
+        // Battery RAM controls
+        saveBtn.addEventListener('click', saveBatteryRam);
+        loadBtn.addEventListener('click', loadSaveData);
+        clearBtn.addEventListener('click', () => {
+            if (confirm('Clear save data from LocalStorage?')) {
+                clearSaveData();
+            }
+        });
+        exportBtn.addEventListener('click', exportSave);
+        importBtn.addEventListener('click', () => savImport.click());
+
+        // Show instructions
+        showStatus(romStatus,
+            'Please load a GameBoy ROM file with battery-backed RAM',
+            'warning'
+        );
+    </script>
+</body>
+</html>
